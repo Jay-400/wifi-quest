@@ -72,19 +72,45 @@ function login(){app.innerHTML='';app.appendChild(el(BEAM));const c=card('<h1>Wi
 const go=()=>{hash(c.querySelector('#u').value.trim()+':'+c.querySelector('#p').value)===KEY?home():c.querySelector('#m').textContent='Wrong username or password. Try again.'};
 btn(c,'Sign in',go,'go');c.onkeydown=e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT')go()}}
 function sim(){app.innerHTML='';scrollTo(0,0);btn(app,'Back to levels',home);
-const sel=(id,n,o)=>`<p>${n}<br><select id="${id}">${o.map(x=>'<option>'+x+'</option>').join('')}</select></p>`;
-const c=card('<h2>Connection simulator</h2><p class="dim">Change the settings, connect, and read the log. Try to break it in different ways. This is a simplified model.</p>'+sel('b','AP band',['2.4 GHz','5 GHz','6 GHz'])+sel('a','AP security',['WPA2','WPA3','Open'])+sel('s','Client supports',['WPA2 and WPA3','WPA2 only'])+sel('w','Client passphrase',['Correct','Wrong'])+sel('r','Signal',['-50 dBm','-70 dBm','-90 dBm'])+sel('d','DHCP server',['Running','Stopped']));
-const g=id=>c.querySelector('#'+id).value;let out;
-btn(c,'Connect',()=>{const a=g('a'),log=[];const end=t=>{log.push(t);out.innerHTML=log.join('<br>')};
-if(g('b')==='6 GHz'&&a!=='WPA3')return end('AP failed to start: this simulator needs WPA3 on 6 GHz (real 6 GHz also allows Enhanced Open).');
-if(g('r')==='-90 dBm')return end('Scan: network not found or too weak.');log.push('Scan: network found');
-if(a==='WPA3'&&g('s')==='WPA2 only')return end('Client rejects the network: no common security method.');
-if(a==='WPA3'){if(g('w')==='Wrong')return end('SAE authentication failed.');log.push('SAE authentication done')}else log.push('Open System authentication done');
-log.push('Association done');
-if(a==='WPA2'&&g('w')==='Wrong')return end('4-way handshake failed at M2: MIC mismatch.');
-if(a!=='Open')log.push('4-way handshake done');
-if(g('d')==='Stopped')return end('DHCP Discover sent, no Offer. No IP address.');
-end('DHCP done. Connected.'+(g('r')==='-70 dBm'?' Weak signal: expect lower speed.':''))},'go');out=el('');c.appendChild(out)}
+const CL=[['Wi-Fi 7 laptop',7,[2,5,6],320],['Wi-Fi 6E phone',6,[2,5,6],160],['Wi-Fi 6 laptop',6,[2,5],160],['Wi-Fi 5 laptop',5,[2,5],80],['Wi-Fi 4 IoT sensor',4,[2],40],['Wi-Fi 6 phone',6,[2,5],80]];
+const CH={2:[1,6,11],5:[36,40,44,48,52,100,149],6:[5,37,69]},BW={2:[20,40],5:[20,40,80,160],6:[20,40,80,160,320]};
+const RATE={4:{20:144,40:300},5:{20:173,40:400,80:867},6:{20:287,40:574,80:1201,160:2402},7:{20:344,40:689,80:1441,160:2882,320:5765}};
+const a=card('<h2>Virtual Wi-Fi lab</h2><h3>1. Set up the AP (192.168.1.1)</h3><p>Band<select id="b"><option value="2">2.4 GHz</option><option value="5" selected>5 GHz</option><option value="6">6 GHz</option></select></p><p>Channel<select id="ch"></select></p><p>Bandwidth (MHz)<select id="bw"></select></p><p>Security<select id="se"><option>WPA2</option><option selected>WPA3</option><option>Open</option></select></p><h3>2. Pick clients</h3>'+CL.map((c,i)=>`<label style="display:block;padding:8px 0"><input type="checkbox" value="${i}"${i?'':' checked'}> Client ${i+1}: ${c[0]}</label>`).join(''));
+const q=s=>a.querySelector(s),band=q('#b'),chan=q('#ch'),bw=q('#bw'),sec=q('#se');let on={},log=[];
+const view=card('<h3>3. Network view</h3><div></div><p></p>'),pic=view.querySelector('div'),info=view.querySelector('p');
+const term=card('<h3>4. Client terminal</h3><p>Run commands on<select></select></p><pre style="background:#10081f;color:#8dffb0;padding:10px;border-radius:10px;height:240px;overflow:auto;white-space:pre-wrap;font-size:13px"></pre><input aria-label="Command" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="ping 192.168.1.1" style="width:100%;font-family:monospace">');
+const who=term.querySelector('select'),scr=term.querySelector('pre'),cmd=term.querySelector('input');
+const print=s=>{scr.textContent+=s+'\n';scr.scrollTop=scr.scrollHeight};
+function draw(){const ids=Object.keys(on).map(Number);let s='<svg viewBox="0 0 320 250"><text x="160" y="125" style="font-size:30px">\ud83d\udce1</text><text x="160" y="148">AP .1</text>';
+ids.forEach(i=>{const g=i/6*6.283-1.57,x=160+120*Math.cos(g),y=118+92*Math.sin(g);s+=`<path d="M160 118L${x} ${y}" stroke="var(--hi)" stroke-width="2" stroke-dasharray="6 6"><animate attributeName="stroke-dashoffset" from="24" to="0" dur="1s" repeatCount="indefinite"/></path><circle cx="${x}" cy="${y}" r="20" fill="var(--card)" stroke="var(--ok)"/><text x="${x}" y="${y+5}">C${i+1}</text><text x="${x}" y="${y+34}">.${101+i}</text>`});
+pic.innerHTML=s+'</svg>';info.innerHTML=log.join('<br>')||'No clients connected yet.';
+const old=who.value;who.innerHTML=ids.map(i=>`<option value="${i}">Client ${i+1} (192.168.1.${101+i})</option>`).join('')||'<option value="">No connected client</option>';if(on[old])who.value=old}
+function reset(){on={};log=[];draw()}
+function fill(){chan.innerHTML=CH[band.value].map(x=>'<option>'+x+'</option>').join('');bw.innerHTML=BW[band.value].map(x=>'<option>'+x+'</option>').join('');reset()}
+band.onchange=fill;chan.onchange=bw.onchange=sec.onchange=reset;
+btn(a,'Connect selected clients',()=>{reset();const b=+band.value,c=+chan.value,w=+bw.value,s=sec.value;
+if(b===6&&s!=='WPA3'){log.push('AP not started: use WPA3 on 6 GHz in this lab.');return draw()}
+if(b===5&&c===149&&w===160){log.push('AP not started: 160 MHz is not available on channel 149 in this lab.');return draw()}
+const picked=[...a.querySelectorAll('input:checked')].map(x=>+x.value);if(!picked.length)log.push('Select at least one client.');
+if(b===5&&(c===52||c===100||(w===160&&c<100)))log.push('DFS channel: AP waited for the radar check (simulated).');
+if(b===2&&w===40)log.push('Note: 40 MHz on 2.4 GHz overlaps neighbours.');
+picked.forEach(i=>{const[n,gen,bands,max]=CL[i],name='Client '+(i+1)+': ';
+if(!bands.includes(b))return log.push(name+'failed, it does not support this band.');
+if(gen===4&&s==='WPA3')return log.push(name+'failed, this sensor supports WPA2 or Open only.');
+const use=Math.min(w,b===2?40:max),g=b===2&&gen===5?4:gen;on[i]={use,g,rate:RATE[g][use]};
+log.push(name+'connected at '+use+' MHz, PHY rate up to '+RATE[g][use]+' Mbps, IP 192.168.1.'+(101+i))});
+draw();scr.textContent='';print('Type help to see commands.')},'go');
+function run(){const line=cmd.value.trim(),i=who.value;cmd.value='';if(!line)return;print('> '+line);const[c,t]=line.toLowerCase().split(/\s+/);
+if(c==='clear')return scr.textContent='';if(c==='help')return print('ipconfig\nping 192.168.1.x\narp -a\nnetsh wlan show interfaces\ndisconnect\nclear');
+if(i===''||!on[i])return print('Not connected. Connect a client first.');const me=on[i],ip='192.168.1.'+(101+ +i),peers=['192.168.1.1',...Object.keys(on).map(k=>'192.168.1.'+(101+ +k))];
+if(c==='ipconfig')print('IPv4 Address: '+ip+'\nSubnet Mask: 255.255.255.0\nDefault Gateway: 192.168.1.1');
+else if(c==='ping'){if(!t)return print('Usage: ping 192.168.1.1');if(!/^192\.168\.1\.\d{1,3}$/.test(t))return print('Destination unreachable: this lab only has 192.168.1.x');
+let got=0;print('Pinging '+t+' with 32 bytes of data:');for(let n=0;n<4;n++){if(peers.includes(t)){got++;print('Reply from '+t+': time='+(t===ip?0:1+Math.floor(Math.random()*4))+'ms TTL=64')}else print('Request timed out.')}print('Sent = 4, Received = '+got+', Lost = '+(4-got))}
+else if(c==='arp')print(peers.filter(p=>p!==ip).map(p=>p+'   02-00-00-00-00-'+p.split('.')[3].padStart(3,'0').slice(1)).join('\n'));
+else if(c==='netsh')print('SSID: LabNet\nState: connected\nBand: '+(band.value==='2'?'2.4':band.value)+' GHz\nChannel: '+chan.value+'\nWidth: '+me.use+' MHz\nRadio type: Wi-Fi '+me.g+'\nSecurity: '+sec.value+'\nPHY rate: '+me.rate+' Mbps');
+else if(c==='disconnect'){delete on[i];log.push('Client '+(+i+1)+' disconnected.');draw();print('Disconnected.')}
+else print('Unknown command. Type help.')}
+cmd.onkeydown=e=>{if(e.key==='Enter')run()};btn(term,'Run',run,'go');fill()}
 function ref(){app.innerHTML='';scrollTo(0,0);btn(app,'Back to levels',home);
 const rows=['Beacon filter: wlan.fc.type_subtype==8','Deauth filter: wlan.fc.type_subtype==12','Handshake filter: eapol','Windows link info: netsh wlan show interfaces','Linux link info: iw dev wlan0 link','Throughput: iperf3 -s on server, iperf3 -c SERVER_IP on client','Good signal: -50 dBm. Voice target: about -67 dBm','2.4 GHz channel plan: 1, 6, 11','Common reason code 15: 4-way handshake timeout'];
 const c=card('<h2>Cheat sheet</h2><input id="f" placeholder="Search, for example eapol" aria-label="Search" style="width:100%"><ul></ul>');const f=c.querySelector('#f'),u=c.querySelector('ul');(f.oninput=()=>u.innerHTML=rows.filter(r=>r.toLowerCase().includes(f.value.toLowerCase())).map(r=>'<li><code>'+r+'</code></li>').join('')||'<li>No match. Try a shorter word.</li>')()}
